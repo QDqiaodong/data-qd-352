@@ -1,0 +1,42 @@
+services:
+  source-db:
+    image: redis:7.0.12
+    command: [redis-server, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      timeout: 2s
+      retries: 8
+    networks: [lab]
+  destination-db:
+    image: redis:7.0.12
+    command: [redis-server, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      timeout: 2s
+      retries: 8
+    networks: [lab]
+  gateway:
+    image: solo-lite-verifier:20261126-v3
+    init: true
+    entrypoint: [python3, -B, router.py]
+    working_dir: /project
+    environment:
+      SOURCE_HOST: source-db
+      DESTINATION_HOST: destination-db
+    volumes: ["./:/project:ro"]
+    depends_on:
+      source-db: {condition: service_healthy}
+      destination-db: {condition: service_healthy}
+    networks: [lab]
+  loadgen:
+    image: solo-lite-verifier:20261126-v3
+    entrypoint: [python3, -B, check_cutover.py]
+    working_dir: /project
+    volumes: ["./:/project:ro"]
+    depends_on: [gateway]
+    networks: [lab]
+networks:
+  lab:
+    internal: true
